@@ -59,9 +59,9 @@ static void zlib_post_call(git_zstream *s)
 
 	s->total_out = s->z.total_out;
 	s->total_in = s->z.total_in;
-	/* zlib-ng marks `next_in` as `const`, so we have to cast it away. */
-	s->next_in = (unsigned char *) s->z.next_in;
-	s->next_out = s->z.next_out;
+	/* Advance typed pointers by bytes_consumed/produced to preserve pointer provenance. */
+	s->next_in += bytes_consumed;
+	s->next_out += bytes_produced;
 	s->avail_in -= bytes_consumed;
 	s->avail_out -= bytes_produced;
 }

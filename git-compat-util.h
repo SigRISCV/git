@@ -1130,21 +1130,28 @@ static inline int cast_size_t_to_int(size_t a)
 #define CALLOC_ARRAY(x, alloc) (x) = xcalloc((alloc), sizeof(*(x)))
 #define REALLOC_ARRAY(x, alloc) (x) = xrealloc((x), st_mult(sizeof(*(x)), (alloc)))
 
-#define COPY_ARRAY(dst, src, n) copy_array((dst), (src), (n), sizeof(*(dst)) + \
-	BARF_UNLESS_COPYABLE((dst), (src)))
-static inline void copy_array(void *dst, const void *src, size_t n, size_t size)
-{
-	if (n)
-		memcpy(dst, src, st_mult(size, n));
-}
+#define COPY_ARRAY(dst, src, n) do { \
+	(void)BARF_UNLESS_COPYABLE((dst), (src)); \
+	size_t ca_n__ = (n); \
+	__typeof__(&(dst)[0]) ca_d__ = (dst); \
+	__typeof__(&(src)[0]) ca_s__ = (src); \
+	for (size_t ca_i__ = 0; ca_i__ < ca_n__; ca_i__++) \
+		ca_d__[ca_i__] = ca_s__[ca_i__]; \
+} while (0)
 
-#define MOVE_ARRAY(dst, src, n) move_array((dst), (src), (n), sizeof(*(dst)) + \
-	BARF_UNLESS_COPYABLE((dst), (src)))
-static inline void move_array(void *dst, const void *src, size_t n, size_t size)
-{
-	if (n)
-		memmove(dst, src, st_mult(size, n));
-}
+#define MOVE_ARRAY(dst, src, n) do { \
+	(void)BARF_UNLESS_COPYABLE((dst), (src)); \
+	size_t ma_n__ = (n); \
+	__typeof__(&(dst)[0]) ma_d__ = (dst); \
+	__typeof__(&(src)[0]) ma_s__ = (src); \
+	if (ma_d__ < ma_s__) { \
+		for (size_t ma_i__ = 0; ma_i__ < ma_n__; ma_i__++) \
+			ma_d__[ma_i__] = ma_s__[ma_i__]; \
+	} else if (ma_d__ > ma_s__) { \
+		for (size_t ma_i__ = ma_n__; ma_i__ > 0; ma_i__--) \
+			ma_d__[ma_i__ - 1] = ma_s__[ma_i__ - 1]; \
+	} \
+} while (0)
 
 #define DUP_ARRAY(dst, src, n) do { \
 	size_t dup_array_n_ = (n); \
@@ -1255,12 +1262,19 @@ static inline void move_array(void *dst, const void *src, size_t n, size_t size)
  */
 #define ALLOC_GROW(x, nr, alloc) \
 	do { \
-		if ((nr) > alloc) { \
+		if ((nr) > (alloc)) { \
+			size_t old_alloc__ = (alloc); \
 			if (alloc_nr(alloc) < (nr)) \
-				alloc = (nr); \
+				(alloc) = (nr); \
 			else \
-				alloc = alloc_nr(alloc); \
-			REALLOC_ARRAY(x, alloc); \
+				(alloc) = alloc_nr(alloc); \
+			__typeof__(x) new_x__ = (__typeof__(x))xcalloc((alloc), sizeof(*(x))); \
+			if ((x) && old_alloc__ > 0) { \
+				for (size_t i__ = 0; i__ < old_alloc__; i__++) \
+					new_x__[i__] = (x)[i__]; \
+			} \
+			free(x); \
+			(x) = new_x__; \
 		} \
 	} while (0)
 
