@@ -814,14 +814,14 @@ static inline bool strip_suffix(const char *str, const char *suffix,
 	return strip_suffix_mem(str, len, suffix);
 }
 
-#define SWAP(a, b) do {						\
-	void *_swap_a_ptr = &(a);				\
-	void *_swap_b_ptr = &(b);				\
-	unsigned char _swap_buffer[sizeof(a)];			\
-	memcpy(_swap_buffer, _swap_a_ptr, sizeof(a));		\
-	memcpy(_swap_a_ptr, _swap_b_ptr, sizeof(a) +		\
-	       BUILD_ASSERT_OR_ZERO(sizeof(a) == sizeof(b)));	\
-	memcpy(_swap_b_ptr, _swap_buffer, sizeof(a));		\
+#define SWAP(a, b) do {							\
+	(void)BUILD_ASSERT_OR_ZERO(sizeof(a) == sizeof(b));		\
+	typedef struct { __typeof__(a) v; } _swap_box_t;		\
+	_swap_box_t *_swap_a_ptr = (_swap_box_t *)(void *)&(a);		\
+	_swap_box_t *_swap_b_ptr = (_swap_box_t *)(void *)&(b);		\
+	_swap_box_t _swap_tmp = *_swap_a_ptr;				\
+	*_swap_a_ptr = *_swap_b_ptr;					\
+	*_swap_b_ptr = _swap_tmp;					\
 } while (0)
 
 #if defined(NO_MMAP) || defined(USE_WIN32_MMAP)
@@ -1386,7 +1386,57 @@ void git_stable_qsort(void *base, size_t nmemb, size_t size,
 #define qsort git_stable_qsort
 #endif
 
-#define QSORT(base, n, compar) sane_qsort((base), (n), sizeof(*(base)), compar)
+#define CRYPDOM_TYPED_HEAPSORT(base, n, cmp_call) do {			\
+	__typeof__(&(base)[0]) qs_b__ = (base);				\
+	size_t qs_n__ = (n);						\
+	if (qs_b__ && qs_n__ > 1) {					\
+		for (size_t qs_st__ = (qs_n__ - 2) / 2 + 1;		\
+		     qs_st__ > 0; qs_st__--) {				\
+			size_t qs_r__ = qs_st__ - 1;			\
+			while (qs_r__ * 2 + 1 <= qs_n__ - 1) {		\
+				size_t qs_c__ = qs_r__ * 2 + 1;		\
+				size_t qs_sw__ = qs_r__;		\
+				if (cmp_call(&qs_b__[qs_sw__], &qs_b__[qs_c__]) < 0) \
+					qs_sw__ = qs_c__;		\
+				if (qs_c__ + 1 <= qs_n__ - 1 &&		\
+				    cmp_call(&qs_b__[qs_sw__], &qs_b__[qs_c__ + 1]) < 0) \
+					qs_sw__ = qs_c__ + 1;		\
+				if (qs_sw__ == qs_r__)			\
+					break;				\
+				__typeof__(qs_b__[0]) qs_t__ = qs_b__[qs_r__]; \
+				qs_b__[qs_r__] = qs_b__[qs_sw__];	\
+				qs_b__[qs_sw__] = qs_t__;		\
+				qs_r__ = qs_sw__;			\
+			}						\
+		}							\
+		for (size_t qs_e__ = qs_n__ - 1; qs_e__ > 0; qs_e__--) { \
+			__typeof__(qs_b__[0]) qs_t__ = qs_b__[0];	\
+			qs_b__[0] = qs_b__[qs_e__];			\
+			qs_b__[qs_e__] = qs_t__;			\
+			size_t qs_r__ = 0;				\
+			while (qs_r__ * 2 + 1 <= qs_e__ - 1) {		\
+				size_t qs_c__ = qs_r__ * 2 + 1;		\
+				size_t qs_sw__ = qs_r__;		\
+				if (cmp_call(&qs_b__[qs_sw__], &qs_b__[qs_c__]) < 0) \
+					qs_sw__ = qs_c__;		\
+				if (qs_c__ + 1 <= qs_e__ - 1 &&		\
+				    cmp_call(&qs_b__[qs_sw__], &qs_b__[qs_c__ + 1]) < 0) \
+					qs_sw__ = qs_c__ + 1;		\
+				if (qs_sw__ == qs_r__)			\
+					break;				\
+				__typeof__(qs_b__[0]) qs_t2__ = qs_b__[qs_r__]; \
+				qs_b__[qs_r__] = qs_b__[qs_sw__];	\
+				qs_b__[qs_sw__] = qs_t2__;		\
+				qs_r__ = qs_sw__;			\
+			}						\
+		}							\
+	}								\
+} while (0)
+
+#define QSORT(base, n, compar) do {					\
+	int (*qs_cmp__)(const void *, const void *) = (compar);		\
+	CRYPDOM_TYPED_HEAPSORT((base), (n), qs_cmp__);			\
+} while (0)
 static inline void sane_qsort(void *base, size_t nmemb, size_t size,
 			      int(*compar)(const void *, const void *))
 {
@@ -1403,9 +1453,53 @@ int git_qsort_s(void *base, size_t nmemb, size_t size,
 #define qsort_s git_qsort_s
 #endif
 
-#define QSORT_S(base, n, compar, ctx) do {			\
-	if (qsort_s((base), (n), sizeof(*(base)), compar, ctx))	\
-		BUG("qsort_s() failed");			\
+#define QSORT_S(base, n, compar, ctx) do {				\
+	int (*qs_cmps__)(const void *, const void *, void *) = (compar); \
+	void *qs_ctx__ = (ctx);						\
+	__typeof__(&(base)[0]) qs_bs__ = (base);			\
+	size_t qs_ns__ = (n);						\
+	if (qs_bs__ && qs_ns__ > 1) {					\
+		for (size_t qs_st__ = (qs_ns__ - 2) / 2 + 1;		\
+		     qs_st__ > 0; qs_st__--) {				\
+			size_t qs_r__ = qs_st__ - 1;			\
+			while (qs_r__ * 2 + 1 <= qs_ns__ - 1) {		\
+				size_t qs_c__ = qs_r__ * 2 + 1;		\
+				size_t qs_sw__ = qs_r__;		\
+				if (qs_cmps__(&qs_bs__[qs_sw__], &qs_bs__[qs_c__], qs_ctx__) < 0) \
+					qs_sw__ = qs_c__;		\
+				if (qs_c__ + 1 <= qs_ns__ - 1 &&	\
+				    qs_cmps__(&qs_bs__[qs_sw__], &qs_bs__[qs_c__ + 1], qs_ctx__) < 0) \
+					qs_sw__ = qs_c__ + 1;		\
+				if (qs_sw__ == qs_r__)			\
+					break;				\
+				__typeof__(qs_bs__[0]) qs_t__ = qs_bs__[qs_r__]; \
+				qs_bs__[qs_r__] = qs_bs__[qs_sw__];	\
+				qs_bs__[qs_sw__] = qs_t__;		\
+				qs_r__ = qs_sw__;			\
+			}						\
+		}							\
+		for (size_t qs_e__ = qs_ns__ - 1; qs_e__ > 0; qs_e__--) { \
+			__typeof__(qs_bs__[0]) qs_t__ = qs_bs__[0];	\
+			qs_bs__[0] = qs_bs__[qs_e__];			\
+			qs_bs__[qs_e__] = qs_t__;			\
+			size_t qs_r__ = 0;				\
+			while (qs_r__ * 2 + 1 <= qs_e__ - 1) {		\
+				size_t qs_c__ = qs_r__ * 2 + 1;		\
+				size_t qs_sw__ = qs_r__;		\
+				if (qs_cmps__(&qs_bs__[qs_sw__], &qs_bs__[qs_c__], qs_ctx__) < 0) \
+					qs_sw__ = qs_c__;		\
+				if (qs_c__ + 1 <= qs_e__ - 1 &&		\
+				    qs_cmps__(&qs_bs__[qs_sw__], &qs_bs__[qs_c__ + 1], qs_ctx__) < 0) \
+					qs_sw__ = qs_c__ + 1;		\
+				if (qs_sw__ == qs_r__)			\
+					break;				\
+				__typeof__(qs_bs__[0]) qs_t2__ = qs_bs__[qs_r__]; \
+				qs_bs__[qs_r__] = qs_bs__[qs_sw__];	\
+				qs_bs__[qs_sw__] = qs_t2__;		\
+				qs_r__ = qs_sw__;			\
+			}						\
+		}							\
+	}								\
 } while (0)
 
 #ifndef REG_STARTEND

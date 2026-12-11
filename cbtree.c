@@ -9,7 +9,7 @@
 
 static struct cb_node *cb_node_of(const void *p)
 {
-	return (struct cb_node *)((uintptr_t)p - 1);
+	return (struct cb_node *)((const char *)p - 1);
 }
 
 /* locate the best match, does not do a final comparison */
