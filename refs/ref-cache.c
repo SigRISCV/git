@@ -101,6 +101,9 @@ struct ref_entry *create_dir_entry(struct ref_cache *cache,
 
 	FLEX_ALLOC_MEM(direntry, name, dirname, len);
 	direntry->u.subdir.cache = cache;
+#ifdef __CRYPDOM__
+	direntry->u.subdir.entries = NULL;
+#endif
 	direntry->flag = REF_DIR | REF_INCOMPLETE;
 	return direntry;
 }
